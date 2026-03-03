@@ -1,0 +1,56 @@
+# ── Python ────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+.Python
+env/
+venv/
+.venv/
+dist/
+build/
+*.egg-info/
+.eggs/
+
+# ── 환경변수 (절대 커밋 금지) ────────────────────────────────
+.env
+*.env
+
+# ── 업로드 파일 ──────────────────────────────────────────────
+backend/uploads/
+*.jpg
+*.jpeg
+*.png
+*.pdf
+!frontend/public/*.png
+
+# ── Google 인증 파일 ─────────────────────────────────────────
+*.json
+!package.json
+!package-lock.json
+!tsconfig.json
+!jsconfig.json
+
+# ── Node / React ─────────────────────────────────────────────
+node_modules/
+frontend/dist/
+frontend/.vite/
+.npm
+npm-debug.log*
+
+# ── Docker ───────────────────────────────────────────────────
+nginx/ssl/
+
+# ── IDE ──────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ── OS ───────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Logs ─────────────────────────────────────────────────────
+*.log
+logs/

@@ -1,0 +1,128 @@
+version: "3.9"
+
+services:
+  # ── PostgreSQL ─────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: aem_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: aem_db
+      POSTGRES_USER: aem_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aem_password_change_me}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - aem_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aem_user -d aem_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis (Celery 브로커) ──────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: aem_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - aem_net
+
+  # ── 백엔드 (FastAPI) ────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: aem_backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://aem_user:${POSTGRES_PASSWORD:-aem_password_change_me}@postgres:5432/aem_db
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: ${SECRET_KEY:-change_this_secret_key_in_production}
+      DAOU_BASE_URL: ${DAOU_BASE_URL:-https://api.daouoffice.com}
+      DAOU_CLIENT_ID: ${DAOU_CLIENT_ID:-}
+      DAOU_CLIENT_SECRET: ${DAOU_CLIENT_SECRET:-}
+      DAOU_CALLBACK_URL: ${DAOU_CALLBACK_URL:-}
+      GOOGLE_APPLICATION_CREDENTIALS: ${GOOGLE_APPLICATION_CREDENTIALS:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - receipt_uploads:/app/uploads
+      - ${GOOGLE_CREDENTIALS_PATH:-./backend}:/app/google_creds:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - aem_net
+
+  # ── 프론트엔드 (React PWA) ────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: aem_frontend
+    restart: unless-stopped
+    networks:
+      - aem_net
+
+  # ── Nginx 리버스 프록시 ───────────────────────────────
+  nginx:
+    image: nginx:alpine
+    container_name: aem_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - backend
+      - frontend
+    networks:
+      - aem_net
+
+  # ── n8n (워크플로 자동화) ────────────────────────────
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: aem_n8n
+    restart: unless-stopped
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_DATABASE: n8n_db
+      DB_POSTGRESDB_USER: aem_user
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:-aem_password_change_me}
+      N8N_BASIC_AUTH_ACTIVE: "true"
+      N8N_BASIC_AUTH_USER: ${N8N_USER:-admin}
+      N8N_BASIC_AUTH_PASSWORD: ${N8N_PASSWORD:-n8n_password}
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: 5678
+      WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678}
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - aem_net
+
+volumes:
+  postgres_data:
+  receipt_uploads:
+  n8n_data:
+
+networks:
+  aem_net:
+    driver: bridge
